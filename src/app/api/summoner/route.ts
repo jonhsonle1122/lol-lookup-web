@@ -190,7 +190,7 @@ export async function GET(req: NextRequest) {
   try {
     // 1) Riot ID -> PUUID (account-v1, regional routing)
     const account = await riotFetch<AccountDto>(
-      `https://${region.routing}.api.riotgames.com/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`,
+      `https://${region.accountRouting}.api.riotgames.com/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`,
       apiKey,
     );
 
@@ -205,7 +205,7 @@ export async function GET(req: NextRequest) {
         apiKey,
       ).catch(() => [] as LeagueEntryDto[]),
       riotFetch<string[]>(
-        `https://${region.routing}.api.riotgames.com/lol/match/v5/matches/by-puuid/${account.puuid}/ids?start=0&count=${MATCH_COUNT}`,
+        `https://${region.matchRouting}.api.riotgames.com/lol/match/v5/matches/by-puuid/${account.puuid}/ids?start=0&count=${MATCH_COUNT}`,
         apiKey,
       ).catch(() => [] as string[]),
     ]);
@@ -214,7 +214,7 @@ export async function GET(req: NextRequest) {
     const matchResults = await Promise.allSettled(
       matchIds.slice(0, MATCH_COUNT).map((id) =>
         riotFetch<MatchDto>(
-          `https://${region.routing}.api.riotgames.com/lol/match/v5/matches/${id}`,
+          `https://${region.matchRouting}.api.riotgames.com/lol/match/v5/matches/${id}`,
           apiKey,
         ),
       ),
@@ -298,9 +298,9 @@ export async function GET(req: NextRequest) {
       if (err.status === 401 || err.status === 403) {
         return NextResponse.json(
           {
-            error: "Riot API key không hợp lệ hoặc đã hết hạn (401/403).",
-            code: "INVALID_KEY",
-            hint: "Development key hết hạn sau 24 giờ — tạo key mới tại developer.riotgames.com rồi cập nhật RIOT_API_KEY.",
+            error: `Riot API từ chối yêu cầu ở server ${region.code} (401/403).`,
+            code: "FORBIDDEN",
+            hint: "Có thể do key hết hạn/không hợp lệ, hoặc routing của server này chưa đúng. Nếu tra server khác vẫn chạy thì key còn tốt — kiểm tra lại server đã chọn trước khi tạo key mới.",
           },
           { status: 502 },
         );
