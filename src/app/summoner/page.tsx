@@ -1,0 +1,338 @@
+"use client";
+
+import Image from "next/image";
+import Link from "next/link";
+import { Suspense, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import SearchForm from "@/components/SearchForm";
+import { championIcon, itemIcon, profileIcon } from "@/lib/ddragon";
+import type {
+  MatchSummary,
+  RankEntry,
+  SummonerError,
+  SummonerResponse,
+} from "@/lib/summoner-types";
+
+const QUEUE_LABELS: Record<number, string> = {
+  420: "Xếp hạng đơn/đôi",
+  440: "Xếp hạng linh hoạt",
+  400: "Chọn ẩn",
+  430: "Đánh thường",
+  450: "ARAM",
+  490: "Quickplay",
+  1700: "Arena",
+};
+
+const POSITION_LABELS: Record<string, string> = {
+  TOP: "Đường Trên",
+  JUNGLE: "Đi Rừng",
+  MIDDLE: "Đường Giữa",
+  BOTTOM: "Xạ Thủ",
+  UTILITY: "Hỗ Trợ",
+};
+
+const TIER_LABELS: Record<string, string> = {
+  IRON: "Sắt",
+  BRONZE: "Đồng",
+  SILVER: "Bạc",
+  GOLD: "Vàng",
+  PLATINUM: "Bạch Kim",
+  EMERALD: "Lục Bảo",
+  DIAMOND: "Kim Cương",
+  MASTER: "Cao Thủ",
+  GRANDMASTER: "Đại Cao Thủ",
+  CHALLENGER: "Thách Đấu",
+};
+
+function timeAgo(ts: number): string {
+  const diff = Date.now() - ts;
+  const hours = Math.floor(diff / 3_600_000);
+  if (hours < 1) return "vừa xong";
+  if (hours < 24) return `${hours} giờ trước`;
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `${days} ngày trước`;
+  return new Date(ts).toLocaleDateString("vi-VN");
+}
+
+function RankCard({ rank }: { rank: RankEntry }) {
+  const total = rank.wins + rank.losses;
+  const winRate = total > 0 ? Math.round((rank.wins / total) * 100) : 0;
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+      <p className="text-xs font-bold uppercase tracking-wide text-slate-400">
+        {rank.queueType === "RANKED_SOLO_5x5"
+          ? "Xếp hạng đơn/đôi"
+          : rank.queueType === "RANKED_FLEX_SR"
+            ? "Xếp hạng linh hoạt"
+            : rank.queueType}
+      </p>
+      <p className="mt-2 text-2xl font-black text-white">
+        {TIER_LABELS[rank.tier] ?? rank.tier} {rank.rank}
+        <span className="ml-2 text-base font-semibold text-cyan-300">
+          {rank.leaguePoints} LP
+        </span>
+      </p>
+      <p className="mt-1 text-sm text-slate-400">
+        {rank.wins} thắng · {rank.losses} thua · tỉ lệ thắng {winRate}%
+      </p>
+    </div>
+  );
+}
+
+function MatchRow({ match, version }: { match: MatchSummary; version: string }) {
+  const kda =
+    match.deaths === 0
+      ? "Hoàn hảo"
+      : ((match.kills + match.assists) / match.deaths).toFixed(2);
+  const minutes = Math.floor(match.durationSec / 60);
+  const seconds = match.durationSec % 60;
+  return (
+    <div
+      className={`flex flex-wrap items-center gap-4 rounded-2xl border p-4 ${
+        match.win
+          ? "border-cyan-400/25 bg-cyan-500/[0.07]"
+          : "border-rose-400/25 bg-rose-500/[0.07]"
+      }`}
+    >
+      <Link href={`/champion/${match.championName}`} className="shrink-0">
+        <Image
+          src={championIcon(version, `${match.championName}.png`)}
+          alt={match.championName}
+          width={56}
+          height={56}
+          className="rounded-xl"
+        />
+      </Link>
+      <div className="min-w-36">
+        <p className={`font-black ${match.win ? "text-cyan-300" : "text-rose-300"}`}>
+          {match.win ? "THẮNG" : "THUA"}
+          <span className="ml-2 text-sm font-semibold text-white">
+            {match.championName}
+          </span>
+        </p>
+        <p className="text-xs text-slate-400">
+          {QUEUE_LABELS[match.queueId] ?? match.gameMode}
+          {match.position ? ` · ${POSITION_LABELS[match.position] ?? match.position}` : ""}
+          {" · "}
+          {minutes}:{String(seconds).padStart(2, "0")} · {timeAgo(match.endTimestamp)}
+        </p>
+      </div>
+      <div className="text-center">
+        <p className="font-bold text-white">
+          {match.kills} / <span className="text-rose-300">{match.deaths}</span> / {match.assists}
+        </p>
+        <p className="text-xs text-slate-400">KDA {kda}</p>
+      </div>
+      <div className="hidden text-center sm:block">
+        <p className="font-semibold text-slate-200">{match.cs} CS</p>
+        <p className="text-xs text-slate-400">
+          {(match.goldEarned / 1000).toFixed(1)}k vàng
+        </p>
+      </div>
+      <div className="hidden text-center md:block">
+        <p className="font-semibold text-slate-200">
+          {(match.damageDealt / 1000).toFixed(1)}k
+        </p>
+        <p className="text-xs text-slate-400">sát thương</p>
+      </div>
+      <div className="ml-auto flex gap-1">
+        {match.items.map((itemId, i) =>
+          itemId > 0 ? (
+            <Image
+              key={i}
+              src={itemIcon(version, itemId)}
+              alt={`Trang bị ${itemId}`}
+              width={32}
+              height={32}
+              className="rounded-md border border-white/10"
+            />
+          ) : (
+            <span
+              key={i}
+              className="h-8 w-8 rounded-md border border-white/10 bg-black/30"
+            />
+          ),
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SummonerContent() {
+  const searchParams = useSearchParams();
+  const name = searchParams.get("name") ?? "";
+  const tag = searchParams.get("tag") ?? "";
+  const region = searchParams.get("region") ?? "VN2";
+
+  const [data, setData] = useState<SummonerResponse | null>(null);
+  const [error, setError] = useState<SummonerError | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!name || !tag) {
+      setData(null);
+      setError(null);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    fetch(
+      `/api/summoner?name=${encodeURIComponent(name)}&tag=${encodeURIComponent(tag)}&region=${encodeURIComponent(region)}`,
+    )
+      .then(async (res) => {
+        const json = await res.json();
+        if (cancelled) return;
+        if (!res.ok) {
+          setData(null);
+          setError(json as SummonerError);
+        } else {
+          setData(json as SummonerResponse);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setData(null);
+          setError({ error: "Không gọi được máy chủ tra cứu. Thử lại sau.", code: "NETWORK" });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [name, tag, region]);
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-10">
+      <h1 className="text-3xl font-black text-white">Tra cứu người chơi</h1>
+      <p className="mt-2 text-slate-400">
+        Nhập Riot ID dạng Tên#Tag và chọn server để xem rank + 10 trận gần nhất.
+      </p>
+      <div className="mt-6 max-w-2xl">
+        <SearchForm
+          key={`${name}#${tag}-${region}`}
+          initialName={name}
+          initialTag={tag}
+          initialRegion={region}
+        />
+      </div>
+
+      {loading && (
+        <div className="mt-10 space-y-3" aria-label="Đang tải">
+          <div className="h-28 animate-pulse rounded-2xl bg-white/5" />
+          <div className="h-24 animate-pulse rounded-2xl bg-white/5" />
+          <div className="h-24 animate-pulse rounded-2xl bg-white/5" />
+          <p className="text-sm text-slate-500">Đang tra cứu {name}#{tag}…</p>
+        </div>
+      )}
+
+      {!loading && error && (
+        <div className="mt-10 rounded-2xl border border-rose-400/30 bg-rose-500/10 p-6">
+          <p className="font-bold text-rose-200">{error.error}</p>
+          {error.hint && <p className="mt-1 text-sm text-rose-300/80">{error.hint}</p>}
+        </div>
+      )}
+
+      {!loading && !error && !data && (
+        <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.04] p-8 text-center text-slate-400">
+          <p>Chưa có kết quả. Nhập Riot ID ở ô trên để bắt đầu.</p>
+          <p className="mt-2 text-sm text-slate-500">
+            Ví dụ thử: nhập <span className="font-semibold text-slate-300">Faker#KR1</span> với server KR.
+          </p>
+        </div>
+      )}
+
+      {!loading && data && (
+        <div className="mt-10 space-y-8">
+          {data.demo && (
+            <div className="rounded-2xl border border-amber-400/40 bg-amber-500/10 p-5">
+              <p className="font-black text-amber-300">
+                CHẾ ĐỘ DEMO — đây là dữ liệu mẫu, không phải người chơi thật.
+              </p>
+              <p className="mt-1 text-sm leading-relaxed text-amber-200/80">
+                Máy chủ chưa gắn <code className="font-mono font-semibold">RIOT_API_KEY</code>.
+                Lấy khóa miễn phí tại developer.riotgames.com, gắn vào biến môi
+                trường trên Vercel (hoặc file .env.local khi chạy máy) rồi
+                deploy lại — hướng dẫn chi tiết trong README. Lưu ý development
+                key hết hạn sau 24 giờ; personal key không được dùng cho sản
+                phẩm công khai, muốn mở thật phải xin production key.
+              </p>
+            </div>
+          )}
+
+          <section className="flex flex-wrap items-center gap-5 rounded-2xl border border-white/10 bg-white/[0.04] p-6">
+            <Image
+              src={profileIcon(data.version, data.profile.profileIconId)}
+              alt="Ảnh đại diện"
+              width={88}
+              height={88}
+              className="rounded-2xl border border-white/15"
+            />
+            <div>
+              <h2 className="text-3xl font-black text-white">
+                {data.profile.gameName}
+                <span className="text-slate-500">#{data.profile.tagLine}</span>
+                {data.demo && (
+                  <span className="ml-3 align-middle rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-0.5 text-xs font-black text-amber-300">
+                    DEMO
+                  </span>
+                )}
+              </h2>
+              <p className="mt-1 text-slate-400">
+                Server {data.region} · Cấp độ {data.profile.summonerLevel}
+              </p>
+            </div>
+          </section>
+
+          <section>
+            <h3 className="mb-4 text-xl font-bold text-white">Xếp hạng</h3>
+            {data.ranks.length === 0 ? (
+              <p className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 text-slate-400">
+                Người chơi này chưa có rank ở mùa hiện tại.
+              </p>
+            ) : (
+              <div className="grid gap-4 sm:grid-cols-2">
+                {data.ranks.map((rank) => (
+                  <RankCard key={rank.queueType} rank={rank} />
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section>
+            <h3 className="mb-4 text-xl font-bold text-white">
+              Lịch sử trận đấu ({data.matches.length} trận gần nhất)
+            </h3>
+            {data.matches.length === 0 ? (
+              <p className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 text-slate-400">
+                Chưa có trận đấu nào được ghi nhận gần đây.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {data.matches.map((match) => (
+                  <MatchRow key={match.matchId} match={match} version={data.version} />
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function SummonerPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-6xl px-4 py-10 text-slate-400">
+          Đang tải trang tra cứu…
+        </div>
+      }
+    >
+      <SummonerContent />
+    </Suspense>
+  );
+}
