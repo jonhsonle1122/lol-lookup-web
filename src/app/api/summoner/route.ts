@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getLatestVersion } from "@/lib/ddragon";
+import { getChampionIdMap, getLatestVersion, getRuneIconMap } from "@/lib/ddragon";
 import { findRegion } from "@/lib/regions";
 import type {
+  ChampionMastery,
+  LiveGame,
+  MatchParticipant,
   MatchSummary,
   RankEntry,
+  RecentStats,
   SummonerResponse,
 } from "@/lib/summoner-types";
 
@@ -68,6 +72,18 @@ interface MatchDto {
     gameCreation: number;
     participants: Array<{
       puuid: string;
+      riotIdGameName?: string;
+      riotIdTagline?: string;
+      summonerName?: string;
+      teamId: number;
+      summoner1Id: number;
+      summoner2Id: number;
+      perks?: {
+        styles: Array<{
+          description: string;
+          selections: Array<{ perk: number }>;
+        }>;
+      };
       championName: string;
       championId: number;
       win: boolean;
@@ -88,6 +104,58 @@ interface MatchDto {
       item5: number;
       item6: number;
     }>;
+  };
+}
+
+interface SpectatorDto {
+  gameQueueConfigId: number;
+  gameMode: string;
+  gameLength: number;
+  participants: Array<{
+    puuid?: string;
+    riotId?: string;
+    summonerName?: string;
+    teamId: number;
+    championId: number;
+    spell1Id: number;
+    spell2Id: number;
+  }>;
+}
+interface MasteryDto {
+  championId: number;
+  championLevel: number;
+  championPoints: number;
+  chestGranted: boolean;
+  lastPlayTime: number;
+}
+
+function computeStats(matches: MatchSummary[]): RecentStats | null {
+  if (matches.length === 0) return null;
+  const wins = matches.filter((m) => m.win).length;
+  const sum = (f: (m: MatchSummary) => number) =>
+    matches.reduce((a, m) => a + f(m), 0);
+  const kills = sum((m) => m.kills);
+  const deaths = sum((m) => m.deaths);
+  const assists = sum((m) => m.assists);
+  const byChamp = new Map<string, { games: number; wins: number }>();
+  for (const m of matches) {
+    const e = byChamp.get(m.championName) ?? { games: 0, wins: 0 };
+    e.games += 1;
+    if (m.win) e.wins += 1;
+    byChamp.set(m.championName, e);
+  }
+  return {
+    games: matches.length,
+    wins,
+    winRate: Math.round((wins / matches.length) * 100),
+    avgKills: +(kills / matches.length).toFixed(1),
+    avgDeaths: +(deaths / matches.length).toFixed(1),
+    avgAssists: +(assists / matches.length).toFixed(1),
+    kda: deaths === 0 ? kills + assists : +((kills + assists) / deaths).toFixed(2),
+    topChampions: [...byChamp.entries()]
+      .map(([championName, v]) => ({ championName, ...v }))
+      .sort((a, b) => b.games - a.games)
+      .slice(0, 3),
   };
 }
 
@@ -141,9 +209,12 @@ function demoResponse(
       },
     ],
     matches: demoMatches.map(
-      ([championName, championId, win, kills, deaths, assists, position], i) =>
-        ({
-          matchId: `DEMO_${i + 1}`,
+      ([championName, championId, win, kills, deaths, assists, position], i) => {
+        const self: MatchParticipant = {
+          puuid: "demo-self",
+          gameName: name || "Người Chơi Mẫu",
+          tagLine: tag || "DEMO",
+          teamId: 100,
           championName,
           championId,
           win,
@@ -155,13 +226,70 @@ function demoResponse(
           damageDealt: 18900 + i * 410,
           visionScore: 24 + i,
           items: [6655, 3020, 3089, 3135, 3157, 0, 3364],
-          queueId: 420,
-          gameMode: "CLASSIC",
+          position,
+          summoner1Id: 4,
+          summoner2Id: 14,
+          keystoneIcon: null,
+          isSelf: true,
+        };
+        const filler: Array<[string, number]> = [
+          ["Garen", 86], ["Lux", 99], ["Jinx", 222], ["Thresh", 412],
+          ["Darius", 122], ["LeeSin", 64], ["Yasuo", 157], ["Ezreal", 81], ["Zed", 238],
+        ];
+        const participants: MatchParticipant[] = [
+          self,
+          ...filler.map(([cn, cid], j) => ({
+            puuid: `demo-${j}`,
+            gameName: `Người Chơi Mẫu ${j + 1}`,
+            tagLine: "DEMO",
+            teamId: j < 4 ? 100 : 200,
+            championName: cn,
+            championId: cid,
+            win: j < 4 ? win : !win,
+            kills: 3 + j,
+            deaths: 2 + (j % 5),
+            assists: 5 + j,
+            cs: 140 + j * 11,
+            goldEarned: 9800 + j * 430,
+            damageDealt: 12400 + j * 610,
+            visionScore: 12 + j * 2,
+            items: [3078, 3047, 3053, 0, 0, 0, 3340],
+            position: "",
+            summoner1Id: 4,
+            summoner2Id: 12,
+            keystoneIcon: null,
+            isSelf: false,
+          })),
+        ];
+        return {
+          matchId: `DEMO_${i + 1}`,
+          championName,
+          championId,
+          win,
+          kills,
+          deaths,
+          assists,
+          cs: self.cs,
+          goldEarned: self.goldEarned,
+          damageDealt: self.damageDealt,
+          visionScore: self.visionScore,
+          items: self.items,
+          queueId: i === 0 ? 2400 : 420,
+          gameMode: i === 0 ? "ARAM" : "CLASSIC",
           durationSec: 1680 + i * 95,
           endTimestamp: now - (i + 1) * 5 * 60 * 60 * 1000,
-          position,
-        }) satisfies MatchSummary,
+          position: i === 0 ? "" : position,
+          participants,
+        } satisfies MatchSummary;
+      },
     ),
+    liveGame: null,
+    masteries: [
+      { championId: 103, championKey: "Ahri", championDisplayName: "Ahri", level: 10, points: 412300, chestGranted: true, lastPlayTime: now - 86400000 },
+      { championId: 64, championKey: "LeeSin", championDisplayName: "Lee Sin", level: 9, points: 298750, chestGranted: true, lastPlayTime: now - 2 * 86400000 },
+      { championId: 222, championKey: "Jinx", championDisplayName: "Jinx", level: 8, points: 187400, chestGranted: false, lastPlayTime: now - 3 * 86400000 },
+    ],
+    stats: null, // tính ở dưới từ matches demo
   };
 }
 
@@ -184,7 +312,9 @@ export async function GET(req: NextRequest) {
 
   const apiKey = process.env.RIOT_API_KEY?.trim();
   if (!apiKey) {
-    return NextResponse.json(demoResponse(version, name, tag, region.code));
+    const demo = demoResponse(version, name, tag, region.code);
+    demo.stats = computeStats(demo.matches);
+    return NextResponse.json(demo);
   }
 
   try {
@@ -195,7 +325,7 @@ export async function GET(req: NextRequest) {
     );
 
     // 2) PUUID -> summoner (platform) + 3) rank + 4) match ids (routing)
-    const [summoner, leagueEntries, matchIds] = await Promise.all([
+    const [summoner, leagueEntries, matchIds, spectator, masteriesRaw, champMap, runeMap] = await Promise.all([
       riotFetch<SummonerDto>(
         `https://${region.platform}.api.riotgames.com/lol/summoner/v4/summoners/by-puuid/${account.puuid}`,
         apiKey,
@@ -208,6 +338,17 @@ export async function GET(req: NextRequest) {
         `https://${region.matchRouting}.api.riotgames.com/lol/match/v5/matches/by-puuid/${account.puuid}/ids?start=0&count=${MATCH_COUNT}`,
         apiKey,
       ).catch(() => [] as string[]),
+      // Live game: 404 = không trong trận, bình thường.
+      riotFetch<SpectatorDto>(
+        `https://${region.platform}.api.riotgames.com/lol/spectator/v5/active-games/by-summoner/${account.puuid}`,
+        apiKey,
+      ).catch(() => null),
+      riotFetch<MasteryDto[]>(
+        `https://${region.platform}.api.riotgames.com/lol/champion-mastery/v4/champion-masteries/by-puuid/${account.puuid}/top?count=10`,
+        apiKey,
+      ).catch(() => [] as MasteryDto[]),
+      getChampionIdMap(),
+      getRuneIconMap(),
     ]);
 
     // 5) Chi tiết từng trận (tối đa 10), lỗi từng trận thì bỏ qua trận đó.
@@ -245,7 +386,35 @@ export async function GET(req: NextRequest) {
         gameMode: match.info.gameMode,
         durationSec: match.info.gameDuration,
         endTimestamp: match.info.gameEndTimestamp ?? match.info.gameCreation,
-        position: p.teamPosition,
+        position: p.teamPosition ?? "",
+        participants: match.info.participants.map((pt) => {
+          const primary = pt.perks?.styles.find(
+            (st) => st.description === "primaryStyle",
+          );
+          const keystoneId = primary?.selections[0]?.perk;
+          return {
+            puuid: pt.puuid,
+            gameName: pt.riotIdGameName ?? pt.summonerName ?? "Ẩn danh",
+            tagLine: pt.riotIdTagline ?? "",
+            teamId: pt.teamId,
+            championName: pt.championName,
+            championId: pt.championId,
+            win: pt.win,
+            kills: pt.kills,
+            deaths: pt.deaths,
+            assists: pt.assists,
+            cs: pt.totalMinionsKilled + pt.neutralMinionsKilled,
+            goldEarned: pt.goldEarned,
+            damageDealt: pt.totalDamageDealtToChampions,
+            visionScore: pt.visionScore,
+            items: [pt.item0, pt.item1, pt.item2, pt.item3, pt.item4, pt.item5, pt.item6],
+            position: pt.teamPosition ?? "",
+            summoner1Id: pt.summoner1Id,
+            summoner2Id: pt.summoner2Id,
+            keystoneIcon: keystoneId ? (runeMap[keystoneId] ?? null) : null,
+            isSelf: pt.puuid === account.puuid,
+          } satisfies MatchParticipant;
+        }),
       });
     }
 
@@ -270,6 +439,42 @@ export async function GET(req: NextRequest) {
       },
       ranks,
       matches,
+      liveGame: spectator
+        ? {
+            queueId: spectator.gameQueueConfigId,
+            gameMode: spectator.gameMode,
+            gameLengthSec: spectator.gameLength,
+            participants: spectator.participants.map((pt) => {
+              const [gn, tg] = (pt.riotId ?? "").split("#");
+              return {
+                gameName: gn || pt.summonerName || "Ẩn danh",
+                tagLine: tg ?? "",
+                teamId: pt.teamId,
+                championId: pt.championId,
+                championKey: champMap[pt.championId]?.id ?? "",
+                championDisplayName:
+                  champMap[pt.championId]?.name ?? `Tướng ${pt.championId}`,
+                summoner1Id: pt.spell1Id,
+                summoner2Id: pt.spell2Id,
+                isSelf: pt.puuid === account.puuid,
+              };
+            }),
+          } satisfies LiveGame
+        : null,
+      masteries: masteriesRaw.map(
+        (m) =>
+          ({
+            championId: m.championId,
+            championKey: champMap[m.championId]?.id ?? "",
+            championDisplayName:
+              champMap[m.championId]?.name ?? `Tướng ${m.championId}`,
+            level: m.championLevel,
+            points: m.championPoints,
+            chestGranted: m.chestGranted,
+            lastPlayTime: m.lastPlayTime,
+          }) satisfies ChampionMastery,
+      ),
+      stats: computeStats(matches),
     };
     return NextResponse.json(body);
   } catch (err) {

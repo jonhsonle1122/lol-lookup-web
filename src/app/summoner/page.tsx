@@ -5,23 +5,17 @@ import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import SearchForm from "@/components/SearchForm";
-import { championIcon, itemIcon, profileIcon } from "@/lib/ddragon";
+import { championIcon, itemIcon, profileIcon, summonerSpellIcon } from "@/lib/ddragon";
+import { queueLabel } from "@/lib/queues";
 import type {
+  ChampionMastery,
+  LiveGame,
+  MatchParticipant,
   MatchSummary,
   RankEntry,
   SummonerError,
   SummonerResponse,
 } from "@/lib/summoner-types";
-
-const QUEUE_LABELS: Record<number, string> = {
-  420: "Xếp hạng đơn/đôi",
-  440: "Xếp hạng linh hoạt",
-  400: "Chọn ẩn",
-  430: "Đánh thường",
-  450: "ARAM",
-  490: "Quickplay",
-  1700: "Arena",
-};
 
 const POSITION_LABELS: Record<string, string> = {
   TOP: "Đường Trên",
@@ -79,7 +73,50 @@ function RankCard({ rank }: { rank: RankEntry }) {
   );
 }
 
+function ParticipantRow({ pt, version }: { pt: MatchParticipant; version: string }) {
+  const s1 = summonerSpellIcon(version, pt.summoner1Id);
+  const s2 = summonerSpellIcon(version, pt.summoner2Id);
+  return (
+    <div className={`flex flex-wrap items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${pt.isSelf ? "bg-cyan-400/10 font-semibold" : ""}`}>
+      <Image src={championIcon(version, `${pt.championName}.png`)} alt={pt.championName} width={28} height={28} className="rounded-md" />
+      <span className="flex gap-0.5">
+        {s1 && <Image src={s1} alt="Phép bổ trợ" width={16} height={16} className="rounded" />}
+        {s2 && <Image src={s2} alt="Phép bổ trợ" width={16} height={16} className="rounded" />}
+        {pt.keystoneIcon && <Image src={pt.keystoneIcon} alt="Ngọc chính" width={16} height={16} className="rounded-full bg-black/40" />}
+      </span>
+      <span className="min-w-32 text-slate-100">{pt.gameName}{pt.tagLine ? <span className="text-slate-500">#{pt.tagLine}</span> : null}</span>
+      <span className="text-slate-300">{pt.kills}/{pt.deaths}/{pt.assists}</span>
+      <span className="text-slate-400">{pt.cs} CS · {(pt.goldEarned / 1000).toFixed(1)}k vàng · {(pt.damageDealt / 1000).toFixed(1)}k sát thương</span>
+      <span className="ml-auto flex gap-0.5">
+        {pt.items.map((itemId, i) => itemId > 0 ? (
+          <Image key={i} src={itemIcon(version, itemId)} alt={`Trang bị ${itemId}`} width={22} height={22} className="rounded border border-white/10" />
+        ) : <span key={i} className="h-[22px] w-[22px] rounded border border-white/10 bg-black/30" />)}
+      </span>
+    </div>
+  );
+}
+
+function MatchDetail({ match, version }: { match: MatchSummary; version: string }) {
+  const blue = match.participants.filter((pt) => pt.teamId === 100);
+  const red = match.participants.filter((pt) => pt.teamId !== 100);
+  const teamBlock = (team: MatchParticipant[], label: string) => (
+    <div>
+      <p className={`mb-1 text-xs font-black uppercase ${team[0]?.win ? "text-cyan-300" : "text-rose-300"}`}>
+        {label} — {team[0]?.win ? "Thắng" : "Thua"}
+      </p>
+      <div className="space-y-0.5">{team.map((pt) => <ParticipantRow key={pt.puuid} pt={pt} version={version} />)}</div>
+    </div>
+  );
+  return (
+    <div className="mt-3 grid gap-4 border-t border-white/10 pt-3 lg:grid-cols-2">
+      {teamBlock(blue, "Đội Xanh")}
+      {teamBlock(red, "Đội Đỏ")}
+    </div>
+  );
+}
+
 function MatchRow({ match, version }: { match: MatchSummary; version: string }) {
+  const [open, setOpen] = useState(false);
   const kda =
     match.deaths === 0
       ? "Hoàn hảo"
@@ -111,7 +148,7 @@ function MatchRow({ match, version }: { match: MatchSummary; version: string }) 
           </span>
         </p>
         <p className="text-xs text-slate-400">
-          {QUEUE_LABELS[match.queueId] ?? match.gameMode}
+          {queueLabel(match.queueId, match.gameMode)}
           {match.position ? ` · ${POSITION_LABELS[match.position] ?? match.position}` : ""}
           {" · "}
           {minutes}:{String(seconds).padStart(2, "0")} · {timeAgo(match.endTimestamp)}
@@ -154,7 +191,77 @@ function MatchRow({ match, version }: { match: MatchSummary; version: string }) 
           ),
         )}
       </div>
+      <button type="button" onClick={() => setOpen((v) => !v)} className="ml-auto shrink-0 rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-slate-200 hover:bg-white/10">
+        {open ? "Thu gọn" : "Chi tiết trận"}
+      </button>
+      {open && <div className="w-full"><MatchDetail match={match} version={version} /></div>}
     </div>
+  );
+}
+
+function LiveGameSection({ live, version }: { live: LiveGame | null; version: string }) {
+  if (!live) {
+    return (
+      <section>
+        <h3 className="mb-4 text-xl font-bold text-white">Trận đang chơi</h3>
+        <p className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 text-slate-400">Không trong trận.</p>
+      </section>
+    );
+  }
+  const mins = Math.max(0, Math.floor(live.gameLengthSec / 60));
+  const secs = Math.max(0, live.gameLengthSec % 60);
+  const teamBlock = (teamId: number, label: string) => (
+    <div>
+      <p className="mb-2 text-xs font-black uppercase text-slate-400">{label}</p>
+      <div className="space-y-1.5">
+        {live.participants.filter((pt) => pt.teamId === teamId).map((pt, i) => {
+          const s1 = summonerSpellIcon(version, pt.summoner1Id);
+          const s2 = summonerSpellIcon(version, pt.summoner2Id);
+          return (
+            <div key={i} className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm ${pt.isSelf ? "bg-cyan-400/10 font-semibold" : ""}`}>
+              {pt.championKey && <Image src={championIcon(version, `${pt.championKey}.png`)} alt={pt.championDisplayName} width={28} height={28} className="rounded-md" />}
+              <span className="flex gap-0.5">
+                {s1 && <Image src={s1} alt="Phép bổ trợ" width={16} height={16} className="rounded" />}
+                {s2 && <Image src={s2} alt="Phép bổ trợ" width={16} height={16} className="rounded" />}
+              </span>
+              <span className="text-slate-100">{pt.gameName}{pt.tagLine ? <span className="text-slate-500">#{pt.tagLine}</span> : null}</span>
+              <span className="ml-auto text-slate-400">{pt.championDisplayName}</span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+  return (
+    <section>
+      <h3 className="mb-4 text-xl font-bold text-white">
+        <span className="mr-2 inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-rose-500" />
+        Đang trong trận — {queueLabel(live.queueId, live.gameMode)} · {mins}:{String(secs).padStart(2, "0")}
+      </h3>
+      <div className="grid gap-4 rounded-2xl border border-rose-400/25 bg-rose-500/[0.05] p-5 lg:grid-cols-2">
+        {teamBlock(100, "Đội Xanh")}
+        {teamBlock(200, "Đội Đỏ")}
+      </div>
+    </section>
+  );
+}
+
+function MasterySection({ masteries, version }: { masteries: ChampionMastery[]; version: string }) {
+  if (masteries.length === 0) return null;
+  return (
+    <section>
+      <h3 className="mb-4 text-xl font-bold text-white">Thông thạo tướng (top {masteries.length})</h3>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {masteries.map((m) => (
+          <div key={m.championId} className="rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-center">
+            {m.championKey && <Image src={championIcon(version, `${m.championKey}.png`)} alt={m.championDisplayName} width={56} height={56} className="mx-auto rounded-xl" />}
+            <p className="mt-2 font-bold text-white">{m.championDisplayName}</p>
+            <p className="text-sm text-cyan-300">Cấp {m.level}</p>
+            <p className="text-xs text-slate-400">{m.points.toLocaleString("vi-VN")} điểm{m.chestGranted ? " · đã nhận rương" : ""}</p>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -300,6 +407,27 @@ function SummonerContent() {
               </div>
             )}
           </section>
+
+          <LiveGameSection live={data.liveGame} version={data.version} />
+
+          <MasterySection masteries={data.masteries} version={data.version} />
+
+          {data.stats && (
+            <section>
+              <h3 className="mb-4 text-xl font-bold text-white">Thống kê {data.stats.games} trận gần nhất</h3>
+              <div className="grid gap-4 rounded-2xl border border-white/10 bg-white/[0.04] p-5 sm:grid-cols-4">
+                <div><p className="text-2xl font-black text-white">{data.stats.winRate}%</p><p className="text-xs text-slate-400">tỉ lệ thắng ({data.stats.wins}/{data.stats.games})</p></div>
+                <div><p className="text-2xl font-black text-white">{data.stats.kda}</p><p className="text-xs text-slate-400">KDA trung bình</p></div>
+                <div><p className="text-2xl font-black text-white">{data.stats.avgKills}/{data.stats.avgDeaths}/{data.stats.avgAssists}</p><p className="text-xs text-slate-400">K/D/A mỗi trận</p></div>
+                <div>
+                  <p className="text-sm font-bold text-white">Tướng chơi nhiều</p>
+                  {data.stats.topChampions.map((c) => (
+                    <p key={c.championName} className="text-xs text-slate-400">{c.championName}: {c.games} trận · {c.wins} thắng</p>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
 
           <section>
             <h3 className="mb-4 text-xl font-bold text-white">

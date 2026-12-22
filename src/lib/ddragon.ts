@@ -133,3 +133,51 @@ export const stripHtml = (html: string) =>
     .replace(/<[^>]+>/g, "")
     .replace(/\s+/g, " ")
     .trim();
+
+// Phép bổ trợ: summonerSpellId -> file ảnh Data Dragon.
+export const SUMMONER_SPELLS: Record<number, string> = {
+  1: "SummonerBoost.png", 3: "SummonerExhaust.png", 4: "SummonerFlash.png",
+  6: "SummonerHaste.png", 7: "SummonerHeal.png", 11: "SummonerSmite.png",
+  12: "SummonerTeleport.png", 13: "SummonerMana.png", 14: "SummonerDot.png",
+  21: "SummonerBarrier.png", 30: "SummonerPoroRecall.png", 31: "SummonerPoroThrow.png",
+  32: "SummonerSnowball.png", 39: "SummonerSnowURFSnowball_Mark.png",
+  54: "Summoner_UltBookPlaceholder.png", 55: "Summoner_UltBookSmitePlaceholder.png",
+};
+export const summonerSpellIcon = (version: string, spellId: number) =>
+  SUMMONER_SPELLS[spellId]
+    ? `${DDRAGON}/cdn/${version}/img/spell/${SUMMONER_SPELLS[spellId]}`
+    : null;
+
+// championId số -> {id chữ, tên tiếng Việt} từ champion.json (cache 24h).
+export async function getChampionIdMap(): Promise<
+  Record<number, { id: string; name: string }>
+> {
+  const { champions } = await getChampions();
+  const map: Record<number, { id: string; name: string }> = {};
+  for (const c of champions) map[Number(c.key)] = { id: c.id, name: c.name };
+  return map;
+}
+
+// Ngọc bổ trợ chính (keystone) id -> đường dẫn icon Data Dragon.
+export async function getRuneIconMap(): Promise<Record<number, string>> {
+  const version = await getLatestVersion();
+  try {
+    const res = await fetch(
+      `${DDRAGON}/cdn/${version}/data/${LOCALE}/runesReforged.json`,
+      { next: { revalidate: REVALIDATE } },
+    );
+    if (!res.ok) return {};
+    const trees = (await res.json()) as Array<{
+      icon: string;
+      slots: Array<{ runes: Array<{ id: number; icon: string }> }>;
+    }>;
+    const map: Record<number, string> = {};
+    for (const tree of trees)
+      for (const slot of tree.slots)
+        for (const rune of slot.runes)
+          map[rune.id] = `${DDRAGON}/cdn/img/${rune.icon}`;
+    return map;
+  } catch {
+    return {};
+  }
+}
