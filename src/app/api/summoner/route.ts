@@ -44,6 +44,24 @@ async function riotFetch<T>(url: string, apiKey: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+// Cache rank live game theo puuid 10 phút — 10 người/trận, tránh đốt quota.
+const liveRankCache = new Map<string, { expires: number; rank: string | null }>();
+const TIER_VI: Record<string,string> = { IRON:"Sắt",BRONZE:"Đồng",SILVER:"Bạc",GOLD:"Vàng",PLATINUM:"Bạch Kim",EMERALD:"Lục Bảo",DIAMOND:"Kim Cương",MASTER:"Cao Thủ",GRANDMASTER:"Đại Cao Thủ",CHALLENGER:"Thách Đấu" };
+async function liveRank(platform: string, puuid: string | undefined, apiKey: string): Promise<string | null> {
+  if (!puuid) return null;
+  const hit = liveRankCache.get(puuid);
+  if (hit && hit.expires > Date.now()) return hit.rank;
+  let rank: string | null = null;
+  try {
+    const entries = await riotFetch<LeagueEntryDto[]>(
+      `https://${platform}.api.riotgames.com/lol/league/v4/entries/by-puuid/${puuid}`, apiKey);
+    const solo = entries.find(e => e.queueType === "RANKED_SOLO_5x5") ?? entries[0];
+    if (solo) rank = `${TIER_VI[solo.tier] ?? solo.tier} ${solo.rank} · ${solo.leaguePoints} LP`;
+  } catch { rank = null; }
+  liveRankCache.set(puuid, { expires: Date.now() + 10*60*1000, rank });
+  return rank;
+}
+
 interface AccountDto {
   puuid: string;
   gameName: string;
@@ -274,11 +292,11 @@ function demoResponse(
           damageDealt: self.damageDealt,
           visionScore: self.visionScore,
           items: self.items,
-          queueId: i === 0 ? 2400 : 420,
-          gameMode: i === 0 ? "ARAM" : "CLASSIC",
+          queueId: [2400, 450, 440, 420, 420, 440, 450, 420, 2400, 420][i],
+          gameMode: [2400, 450].includes([2400, 450, 440, 420, 420, 440, 450, 420, 2400, 420][i]) ? "ARAM" : "CLASSIC",
           durationSec: 1680 + i * 95,
           endTimestamp: now - (i + 1) * 5 * 60 * 60 * 1000,
-          position: i === 0 ? "" : position,
+          position: [0, 1, 6, 8].includes(i) ? "" : position,
           participants,
         } satisfies MatchSummary;
       },
@@ -427,6 +445,10 @@ export async function GET(req: NextRequest) {
       losses: e.losses,
     }));
 
+    const liveRanks = spectator
+      ? await Promise.all(spectator.participants.map(pt => liveRank(region.platform, pt.puuid, apiKey)))
+      : [];
+
     const body: SummonerResponse = {
       demo: false,
       version,
@@ -444,7 +466,7 @@ export async function GET(req: NextRequest) {
             queueId: spectator.gameQueueConfigId,
             gameMode: spectator.gameMode,
             gameLengthSec: spectator.gameLength,
-            participants: spectator.participants.map((pt) => {
+            participants: spectator.participants.map((pt, idx) => {
               const [gn, tg] = (pt.riotId ?? "").split("#");
               return {
                 gameName: gn || pt.summonerName || "Ẩn danh",
@@ -457,6 +479,7 @@ export async function GET(req: NextRequest) {
                 summoner1Id: pt.spell1Id,
                 summoner2Id: pt.spell2Id,
                 isSelf: pt.puuid === account.puuid,
+                rank: liveRanks[idx] ?? null,
               };
             }),
           } satisfies LiveGame

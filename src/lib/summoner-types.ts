@@ -61,6 +61,7 @@ export interface LiveParticipant {
   summoner1Id: number;
   summoner2Id: number;
   isSelf: boolean;
+  rank: string | null; // vd "Kim Cương I · 75 LP", null nếu chưa có/không lấy được
 }
 
 export interface LiveGame {

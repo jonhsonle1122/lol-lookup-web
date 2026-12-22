@@ -12,15 +12,18 @@ export default function Header() {
             Rift<span className="text-cyan-400">Lookup</span>
           </span>
         </Link>
-        <nav className="flex items-center gap-1 text-sm font-medium text-slate-300">
-          <Link href="/" className="rounded-md px-3 py-2 hover:bg-white/10 hover:text-white">
+        <nav className="flex items-center gap-1 text-[13px] font-medium sm:text-sm text-slate-300">
+          <Link href="/" className="rounded-md px-2 py-2 hover:bg-white/10 hover:text-white sm:px-3">
             Trang chủ
           </Link>
-          <Link href="/champions" className="rounded-md px-3 py-2 hover:bg-white/10 hover:text-white">
+          <Link href="/champions" className="rounded-md px-2 py-2 hover:bg-white/10 hover:text-white sm:px-3">
             Tướng
           </Link>
-          <Link href="/summoner" className="rounded-md px-3 py-2 hover:bg-white/10 hover:text-white">
-            Tra cứu người chơi
+          <Link href="/summoner" className="rounded-md px-2 py-2 hover:bg-white/10 hover:text-white sm:px-3">
+            Tra cứu
+          </Link>
+          <Link href="/leaderboard" className="rounded-md px-2 py-2 hover:bg-white/10 hover:text-white sm:px-3">
+            Xếp hạng
           </Link>
         </nav>
       </div>

@@ -36,52 +36,56 @@ export const FEATURED_CHAMPION_IDS = [
 ];
 
 export interface SampleBuild {
-  runes: { primary: string; keystone: string; secondary: string };
-  items: string[];
-  skillOrder: string;
+  primaryTreeId: number;
+  keystoneId: number;
+  minorRuneIds: number[];
+  secondaryTreeId: number;
+  secondaryRuneIds: number[];
+  itemIds: number[];
+  skillOrder: string[]; // thứ tự ưu tiên, vd ["Q","W","E"]
   spells: string;
 }
 
-// Build mẫu theo vai trò chính (tags[0] của Data Dragon) — minh họa giao diện.
+// Build mẫu theo vai trò chính (tags[0]) — icon/tên trang bị & ngọc là thật
+// từ Data Dragon, nhưng lựa chọn build là minh họa, không phải thống kê.
 const BUILDS_BY_TAG: Record<string, SampleBuild> = {
-  Mage: {
-    runes: { primary: "Pháp Thuật", keystone: "Triệu Hồi Aery", secondary: "Cảm Hứng" },
-    items: ["Quyền Trượng Thiên Thần", "Giày Pháp Sư", "Mũ Phù Thủy Rabadon", "Trượng Hư Vô", "Đồng Hồ Cát Zhonya", "Sách Chiêu Hồn Mejai"],
-    skillOrder: "Q → W → E",
-    spells: "Tốc Biến + Thiêu Đốt",
-  },
-  Fighter: {
-    runes: { primary: "Chuẩn Xác", keystone: "Chinh Phục", secondary: "Kiên Định" },
-    items: ["Rìu Đen", "Giày Thép Gai", "Móng Vuốt Sterak", "Vũ Điệu Tử Thần", "Giáp Thiên Thần", "Lời Nhắc Tử Vong"],
-    skillOrder: "Q → E → W",
-    spells: "Tốc Biến + Dịch Chuyển",
-  },
-  Assassin: {
-    runes: { primary: "Áp Đảo", keystone: "Sốc Điện", secondary: "Chuẩn Xác" },
-    items: ["Kiếm Ma Youmuu", "Giày Khai Sáng Ionia", "Dạ Kiếm Draktharr", "Áo Choàng Bóng Tối", "Thương Phục Hận Serylda", "Giáp Thiên Thần"],
-    skillOrder: "Q → E → W",
-    spells: "Tốc Biến + Thiêu Đốt",
-  },
-  Tank: {
-    runes: { primary: "Kiên Định", keystone: "Dư Chấn", secondary: "Cảm Hứng" },
-    items: ["Khiên Thái Dương", "Giày Thép Gai", "Giáp Gai", "Khiên Băng Randuin", "Giáp Tâm Linh", "Thú Tượng Thạch Giáp"],
-    skillOrder: "Q → W → E",
-    spells: "Tốc Biến + Dịch Chuyển",
-  },
-  Marksman: {
-    runes: { primary: "Chuẩn Xác", keystone: "Nhịp Độ Chết Người", secondary: "Áp Đảo" },
-    items: ["Móc Diệt Thủy Quái", "Giày Cuồng Nộ", "Cuồng Cung Runaan", "Vô Cực Kiếm", "Nỏ Thần Dominik", "Đao Thủy Ngân"],
-    skillOrder: "Q → W → E",
-    spells: "Tốc Biến + Hồi Máu",
-  },
-  Support: {
-    runes: { primary: "Kiên Định", keystone: "Hộ Vệ", secondary: "Cảm Hứng" },
-    items: ["Lưỡi Gươm Đoạt Thuật", "Giày Khai Sáng Ionia", "Dây Chuyền Iron Solari", "Tụ Bão Zeke", "Lư Hương Sôi Sục", "Mắt Kiểm Soát"],
-    skillOrder: "Q → E → W",
-    spells: "Tốc Biến + Thiêu Đốt",
-  },
+  Mage: { primaryTreeId:8200, keystoneId:8214, minorRuneIds:[8226,8210,8237], secondaryTreeId:8300, secondaryRuneIds:[8345,8347], itemIds:[3003,3020,3089,3135,3157,3041], skillOrder:["Q","W","E"], spells:"Tốc Biến + Thiêu Đốt" },
+  Fighter: { primaryTreeId:8000, keystoneId:8010, minorRuneIds:[9111,9104,8299], secondaryTreeId:8400, secondaryRuneIds:[8444,8451], itemIds:[3071,3047,3053,6333,3026,3033], skillOrder:["Q","E","W"], spells:"Tốc Biến + Dịch Chuyển" },
+  Assassin: { primaryTreeId:8100, keystoneId:8112, minorRuneIds:[8143,8137,8135], secondaryTreeId:8000, secondaryRuneIds:[9111,8014], itemIds:[3142,3158,6691,3814,6694,3026], skillOrder:["Q","E","W"], spells:"Tốc Biến + Thiêu Đốt" },
+  Tank: { primaryTreeId:8400, keystoneId:8439, minorRuneIds:[8446,8429,8451], secondaryTreeId:8300, secondaryRuneIds:[8345,8347], itemIds:[3068,3047,3075,3143,3065,3193], skillOrder:["Q","W","E"], spells:"Tốc Biến + Dịch Chuyển" },
+  Marksman: { primaryTreeId:8000, keystoneId:8008, minorRuneIds:[9111,9104,8014], secondaryTreeId:8100, secondaryRuneIds:[8139,8135], itemIds:[6672,3006,3085,3031,3036,3139], skillOrder:["Q","W","E"], spells:"Tốc Biến + Hồi Máu" },
+  Support: { primaryTreeId:8400, keystoneId:8465, minorRuneIds:[8463,8429,8453], secondaryTreeId:8300, secondaryRuneIds:[8345,8347], itemIds:[3850,3158,3190,3050,3504,2055], skillOrder:["Q","E","W"], spells:"Tốc Biến + Thiêu Đốt" },
 };
 
 export function sampleBuildFor(tags: string[]): SampleBuild {
   return BUILDS_BY_TAG[tags[0]] ?? BUILDS_BY_TAG.Fighter;
+}
+
+// Chuỗi nâng kỹ năng 18 cấp mẫu từ thứ tự ưu tiên (R ở 6/11/16).
+export function sampleSkillSequence(priority: string[]): string[] {
+  const seq: string[] = [];
+  const counts: Record<string, number> = { Q:0, W:0, E:0, R:0 };
+  for (let level = 1; level <= 18; level++) {
+    let pick: string;
+    if ([6,11,16].includes(level)) pick = "R";
+    else if (level <= 3) pick = priority[level-1];
+    else pick = priority.find(k => counts[k] < 5) ?? priority[2];
+    counts[pick]++; seq.push(pick);
+  }
+  return seq;
+}
+
+// Tướng khắc chế MẪU: chọn xác định theo vai trò + mã tướng, tỉ lệ thắng minh họa.
+const COUNTER_POOL: Record<string, string[]> = {
+  Mage:["Zed","Yasuo","Katarina","Fizz","Ahri","Lux"],
+  Fighter:["Darius","Jax","Camille","Renekton","Garen","Aatrox"],
+  Assassin:["Lissandra","Malzahar","Pantheon","Renekton","Galio","Ahri"],
+  Tank:["Darius","Fiora","Camille","Vayne","Gnar","Aatrox"],
+  Marksman:["Caitlyn","Draven","Samira","Ashe","Jinx","Ezreal"],
+  Support:["Leona","Nautilus","Morgana","Thresh","Lulu","Karma"],
+};
+export function sampleCounters(championId: string, tags: string[]): Array<{championId:string; sampleWinRate:number}> {
+  const pool = (COUNTER_POOL[tags[0]] ?? COUNTER_POOL.Fighter).filter(id => id !== championId);
+  let hash = 0; for (const ch of championId) hash = (hash*31 + ch.charCodeAt(0)) % 997;
+  return pool.slice(0,5).map((id,i)=>({ championId:id, sampleWinRate: +(46 + ((hash+i*7)%35)/10).toFixed(1) }));
 }

@@ -181,3 +181,28 @@ export async function getRuneIconMap(): Promise<Record<number, string>> {
     return {};
   }
 }
+
+export interface ItemInfo { name: string; plaintext: string }
+export async function getItems(): Promise<Record<number, ItemInfo>> {
+  const version = await getLatestVersion();
+  try {
+    const res = await fetch(`${DDRAGON}/cdn/${version}/data/${LOCALE}/item.json`, { next: { revalidate: REVALIDATE } });
+    if (!res.ok) return {};
+    const json = (await res.json()) as { data: Record<string, { name: string; plaintext?: string }> };
+    const map: Record<number, ItemInfo> = {};
+    for (const [id, item] of Object.entries(json.data)) map[Number(id)] = { name: item.name, plaintext: item.plaintext ?? "" };
+    return map;
+  } catch { return {}; }
+}
+export interface RuneInfo { id: number; name: string; icon: string; treeName: string }
+export interface RuneTree { id: number; name: string; icon: string; runes: RuneInfo[] }
+export async function getRuneTrees(): Promise<RuneTree[]> {
+  const version = await getLatestVersion();
+  try {
+    const res = await fetch(`${DDRAGON}/cdn/${version}/data/${LOCALE}/runesReforged.json`, { next: { revalidate: REVALIDATE } });
+    if (!res.ok) return [];
+    const trees = (await res.json()) as Array<{ id:number; name:string; icon:string; slots:Array<{runes:Array<{id:number;name:string;icon:string}>}> }>;
+    return trees.map(t => ({ id:t.id, name:t.name, icon:`${DDRAGON}/cdn/img/${t.icon}`,
+      runes:t.slots.flatMap(slot=>slot.runes.map(r=>({id:r.id,name:r.name,icon:`${DDRAGON}/cdn/img/${r.icon}`,treeName:t.name}))) }));
+  } catch { return []; }
+}

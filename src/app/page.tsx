@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import SearchForm from "@/components/SearchForm";
+import RecentSearches from "@/components/RecentSearches";
 import {
   championIcon,
   championLoading,
@@ -49,6 +50,7 @@ export default async function HomePage() {
               Server: VN2 · KR · EUW · NA — chưa gắn Riot API key thì kết quả
               hiển thị dữ liệu DEMO.
             </p>
+            <RecentSearches />
           </div>
         </div>
       </section>
@@ -111,8 +113,8 @@ export default async function HomePage() {
             DỮ LIỆU MẪU — chưa phải thống kê trận đấu thật
           </span>
         </div>
-        <div className="overflow-hidden rounded-2xl border border-white/10">
-          <table className="w-full text-left text-sm">
+        <div className="overflow-x-auto rounded-2xl border border-white/10">
+          <table className="w-full min-w-[560px] text-left text-sm">
             <thead className="bg-white/10 text-xs uppercase tracking-wide text-slate-400">
               <tr>
                 <th className="px-4 py-3">Tier</th>

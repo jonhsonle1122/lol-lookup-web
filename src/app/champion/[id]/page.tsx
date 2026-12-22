@@ -3,14 +3,19 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
+  championIcon,
   championSplash,
   getChampion,
+  getChampions,
+  getItems,
+  getRuneTrees,
+  itemIcon,
   passiveIcon,
   ROLE_LABELS,
   spellIcon,
   stripHtml,
 } from "@/lib/ddragon";
-import { sampleBuildFor } from "@/lib/sample-data";
+import { sampleBuildFor, sampleCounters, sampleSkillSequence } from "@/lib/sample-data";
 
 export const revalidate = 86400;
 
@@ -70,6 +75,18 @@ export default async function ChampionPage({
   if (!result) notFound();
   const { version, champion } = result;
   const build = sampleBuildFor(champion.tags);
+  const [items, runeTrees, allChamps] = await Promise.all([
+    getItems(),
+    getRuneTrees(),
+    getChampions(),
+  ]);
+  const champById = new Map(allChamps.champions.map((c) => [c.id, c]));
+  const primaryTree = runeTrees.find((t) => t.id === build.primaryTreeId);
+  const secondaryTree = runeTrees.find((t) => t.id === build.secondaryTreeId);
+  const runeById = new Map(runeTrees.flatMap((t) => t.runes.map((r) => [r.id, r])));
+  const keystone = runeById.get(build.keystoneId);
+  const skillSeq = sampleSkillSequence(build.skillOrder);
+  const counters = sampleCounters(champion.id, champion.tags);
 
   return (
     <div>
@@ -178,27 +195,95 @@ export default async function ChampionPage({
                 DỮ LIỆU MẪU theo vai trò — chưa phải thống kê thật
               </span>
             </div>
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid gap-6 sm:grid-cols-2">
               <div>
-                <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-400">Ngọc</h3>
-                <ul className="space-y-1.5 text-sm text-slate-300">
-                  <li>Nhánh chính: <span className="font-semibold text-white">{build.runes.primary}</span></li>
-                  <li>Ngọc siêu cấp: <span className="font-semibold text-white">{build.runes.keystone}</span></li>
-                  <li>Nhánh phụ: <span className="font-semibold text-white">{build.runes.secondary}</span></li>
-                </ul>
-                <h3 className="mb-2 mt-5 text-sm font-bold uppercase tracking-wide text-slate-400">Phép bổ trợ · Nâng kỹ năng</h3>
+                <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-400">Ngọc (mẫu)</h3>
+                {keystone && (
+                  <div className="flex items-center gap-3">
+                    <Image src={keystone.icon} alt={keystone.name} width={44} height={44} className="rounded-full bg-black/40" />
+                    <div>
+                      <p className="font-bold text-white">{keystone.name}</p>
+                      <p className="text-xs text-slate-400">Ngọc siêu cấp · nhánh {primaryTree?.name}</p>
+                    </div>
+                    {primaryTree && <Image src={primaryTree.icon} alt={primaryTree.name} width={28} height={28} className="ml-auto" />}
+                  </div>
+                )}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {build.minorRuneIds.map((id) => {
+                    const r = runeById.get(id);
+                    return r ? (
+                      <span key={id} className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 py-1 pl-1 pr-2.5 text-xs text-slate-200">
+                        <Image src={r.icon} alt={r.name} width={20} height={20} className="rounded-full bg-black/40" />{r.name}
+                      </span>
+                    ) : null;
+                  })}
+                </div>
+                <p className="mt-4 flex items-center gap-2 text-sm text-slate-300">
+                  Nhánh phụ: <span className="font-semibold text-white">{secondaryTree?.name}</span>
+                  {secondaryTree && <Image src={secondaryTree.icon} alt={secondaryTree.name} width={22} height={22} />}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {build.secondaryRuneIds.map((id) => {
+                    const r = runeById.get(id);
+                    return r ? (
+                      <span key={id} className="flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 py-1 pl-1 pr-2.5 text-xs text-slate-200">
+                        <Image src={r.icon} alt={r.name} width={20} height={20} className="rounded-full bg-black/40" />{r.name}
+                      </span>
+                    ) : null;
+                  })}
+                </div>
+                <h3 className="mb-2 mt-5 text-sm font-bold uppercase tracking-wide text-slate-400">Phép bổ trợ (mẫu)</h3>
                 <p className="text-sm text-slate-300">{build.spells}</p>
-                <p className="text-sm text-slate-300">Thứ tự nâng: {build.skillOrder}</p>
               </div>
               <div>
                 <h3 className="mb-2 text-sm font-bold uppercase tracking-wide text-slate-400">Trang bị mẫu</h3>
-                <ol className="list-inside list-decimal space-y-1.5 text-sm text-slate-300">
-                  {build.items.map((item) => (
-                    <li key={item}>{item}</li>
+                <ol className="space-y-2">
+                  {build.itemIds.map((itemId, i) => (
+                    <li key={itemId} className="flex items-center gap-3 text-sm">
+                      <span className="w-4 text-right font-bold text-slate-500">{i + 1}</span>
+                      <Image src={itemIcon(version, itemId)} alt={items[itemId]?.name ?? `Trang bị ${itemId}`} width={36} height={36} className="rounded-lg border border-white/10" />
+                      <span>
+                        <span className="font-semibold text-white">{items[itemId]?.name ?? `Trang bị ${itemId}`}</span>
+                        {items[itemId]?.plaintext && <span className="block text-xs text-slate-500">{items[itemId].plaintext}</span>}
+                      </span>
+                    </li>
                   ))}
                 </ol>
               </div>
             </div>
+            <h3 className="mb-2 mt-6 text-sm font-bold uppercase tracking-wide text-slate-400">
+              Thứ tự nâng kỹ năng (mẫu) — ưu tiên {build.skillOrder.join(" → ")}
+            </h3>
+            <div className="flex flex-wrap gap-1">
+              {skillSeq.map((k, i) => (
+                <span key={i} className={`flex h-8 w-8 flex-col items-center justify-center rounded-md text-[11px] font-black ${k === "R" ? "bg-violet-500/30 text-violet-100" : "bg-white/10 text-slate-200"}`} title={`Cấp ${i + 1}: ${k}`}>
+                  {k}<span className="text-[8px] font-medium opacity-60">{i + 1}</span>
+                </span>
+              ))}
+            </div>
+          </section>
+
+          {/* Khắc chế mẫu */}
+          <section className="rounded-2xl border border-amber-400/25 bg-amber-500/[0.06] p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xl font-bold text-white">Tướng khắc chế {champion.name}</h2>
+              <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-300">
+                DỮ LIỆU MẪU — chưa phải thống kê đối đầu thật
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              {counters.map((c) => {
+                const champ = champById.get(c.championId);
+                return (
+                  <Link key={c.championId} href={`/champion/${c.championId}`} className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-center hover:border-rose-400/50 hover:bg-white/10">
+                    {champ && <Image src={championIcon(version, champ.image.full)} alt={champ.name} width={48} height={48} className="mx-auto rounded-lg" />}
+                    <p className="mt-2 text-sm font-bold text-white">{champ?.name ?? c.championId}</p>
+                    <p className="text-xs text-rose-300">thắng {c.sampleWinRate}% (mẫu)</p>
+                  </Link>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-xs text-slate-500">Tỉ lệ thắng đối đầu thật cần gom lượng lớn trận qua production key rồi thống kê theo patch/rank.</p>
           </section>
         </div>
 

@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import SearchForm from "@/components/SearchForm";
 import { championIcon, itemIcon, profileIcon, summonerSpellIcon } from "@/lib/ddragon";
 import { queueLabel } from "@/lib/queues";
+import { saveRecentSearch, SAMPLE_RIOT_IDS } from "@/lib/history";
 import type {
   ChampionMastery,
   LiveGame,
@@ -225,7 +226,7 @@ function LiveGameSection({ live, version }: { live: LiveGame | null; version: st
                 {s2 && <Image src={s2} alt="Phép bổ trợ" width={16} height={16} className="rounded" />}
               </span>
               <span className="text-slate-100">{pt.gameName}{pt.tagLine ? <span className="text-slate-500">#{pt.tagLine}</span> : null}</span>
-              <span className="ml-auto text-slate-400">{pt.championDisplayName}</span>
+              <span className="ml-auto text-right text-slate-400">{pt.championDisplayName}{pt.rank ? <span className="block text-xs text-cyan-300">{pt.rank}</span> : null}</span>
             </div>
           );
         })}
@@ -265,6 +266,39 @@ function MasterySection({ masteries, version }: { masteries: ChampionMastery[]; 
   );
 }
 
+const MATCH_FILTERS = [
+  { key: "all", label: "Tất cả", queues: [] as number[] },
+  { key: "solo", label: "Solo/Duo", queues: [420] },
+  { key: "flex", label: "Flex", queues: [440] },
+  { key: "aram", label: "ARAM", queues: [450] },
+  { key: "mayhem", label: "ARAM Mayhem", queues: [2400] },
+];
+
+function KdaChart({ matches }: { matches: MatchSummary[] }) {
+  if (matches.length === 0) return null;
+  const values = [...matches].reverse().map((m) =>
+    m.deaths === 0 ? m.kills + m.assists : (m.kills + m.assists) / m.deaths,
+  );
+  const max = Math.max(...values, 1);
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
+      <p className="mb-3 text-sm font-bold text-white">KDA {matches.length} trận gần nhất <span className="font-normal text-slate-500">(cũ → mới)</span></p>
+      <div className="flex h-28 items-end gap-1.5 sm:gap-2">
+        {values.map((v, i) => (
+          <div key={i} className="flex flex-1 flex-col items-center gap-1" title={`KDA ${v.toFixed(2)}`}>
+            <span className="text-[10px] font-semibold text-slate-400">{v.toFixed(1)}</span>
+            <div
+              className={`w-full rounded-t-md ${[...matches].reverse()[i].win ? "bg-gradient-to-t from-cyan-600 to-cyan-400" : "bg-gradient-to-t from-rose-700 to-rose-400"}`}
+              style={{ height: `${Math.max(6, (v / max) * 72)}px` }}
+            />
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-slate-500">Cột xanh thắng, cột đỏ thua.</p>
+    </div>
+  );
+}
+
 function SummonerContent() {
   const searchParams = useSearchParams();
   const name = searchParams.get("name") ?? "";
@@ -274,6 +308,8 @@ function SummonerContent() {
   const [data, setData] = useState<SummonerResponse | null>(null);
   const [error, setError] = useState<SummonerError | null>(null);
   const [loading, setLoading] = useState(false);
+  const [filter, setFilter] = useState("all");
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!name || !tag) {
@@ -295,6 +331,7 @@ function SummonerContent() {
           setError(json as SummonerError);
         } else {
           setData(json as SummonerResponse);
+          saveRecentSearch({ name, tag, region });
         }
       })
       .catch(() => {
@@ -345,9 +382,12 @@ function SummonerContent() {
       {!loading && !error && !data && (
         <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.04] p-8 text-center text-slate-400">
           <p>Chưa có kết quả. Nhập Riot ID ở ô trên để bắt đầu.</p>
-          <p className="mt-2 text-sm text-slate-500">
-            Ví dụ thử: nhập <span className="font-semibold text-slate-300">Faker#KR1</span> với server KR.
-          </p>
+          <p className="mt-2 text-sm text-slate-500">Hoặc thử nhanh:</p>
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            {SAMPLE_RIOT_IDS.map((e) => (
+              <Link key={e.label} href={`/summoner?name=${encodeURIComponent(e.name)}&tag=${encodeURIComponent(e.tag)}&region=${e.region}`} className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-3 py-1.5 text-sm font-medium text-cyan-200 hover:bg-cyan-500/20">{e.label}</Link>
+            ))}
+          </div>
         </div>
       )}
 
@@ -391,6 +431,19 @@ function SummonerContent() {
                 Server {data.region} · Cấp độ {data.profile.summonerLevel}
               </p>
             </div>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(window.location.href);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                } catch { setCopied(false); }
+              }}
+              className="ml-auto shrink-0 rounded-xl border border-white/15 px-4 py-2.5 text-sm font-bold text-slate-100 hover:bg-white/10"
+            >
+              {copied ? "Đã copy link ✓" : "Copy link chia sẻ"}
+            </button>
           </section>
 
           <section>
@@ -433,17 +486,35 @@ function SummonerContent() {
             <h3 className="mb-4 text-xl font-bold text-white">
               Lịch sử trận đấu ({data.matches.length} trận gần nhất)
             </h3>
-            {data.matches.length === 0 ? (
-              <p className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 text-slate-400">
-                Chưa có trận đấu nào được ghi nhận gần đây.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {data.matches.map((match) => (
-                  <MatchRow key={match.matchId} match={match} version={data.version} />
-                ))}
-              </div>
-            )}
+            <div className="mb-4">
+              <KdaChart matches={data.matches} />
+            </div>
+            <div className="mb-4 flex flex-wrap gap-1 rounded-xl border border-white/10 bg-white/5 p-1">
+              {MATCH_FILTERS.map((f) => {
+                const count = f.key === "all" ? data.matches.length : data.matches.filter((m) => f.queues.includes(m.queueId)).length;
+                return (
+                  <button key={f.key} type="button" onClick={() => setFilter(f.key)}
+                    className={`rounded-lg px-3 py-1.5 text-sm font-bold ${filter === f.key ? "bg-gradient-to-r from-cyan-500 to-violet-600 text-white" : "text-slate-300 hover:bg-white/10"}`}>
+                    {f.label} <span className="opacity-70">({count})</span>
+                  </button>
+                );
+              })}
+            </div>
+            {(() => {
+              const f = MATCH_FILTERS.find((x) => x.key === filter) ?? MATCH_FILTERS[0];
+              const shown = f.key === "all" ? data.matches : data.matches.filter((m) => f.queues.includes(m.queueId));
+              if (data.matches.length === 0)
+                return <p className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 text-slate-400">Chưa có trận đấu nào được ghi nhận gần đây.</p>;
+              if (shown.length === 0)
+                return <p className="rounded-2xl border border-white/10 bg-white/[0.04] p-6 text-slate-400">Không có trận {f.label} trong {data.matches.length} trận gần nhất.</p>;
+              return (
+                <div className="space-y-3">
+                  {shown.map((match) => (
+                    <MatchRow key={match.matchId} match={match} version={data.version} />
+                  ))}
+                </div>
+              );
+            })()}
           </section>
         </div>
       )}
