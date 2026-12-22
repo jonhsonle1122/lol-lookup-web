@@ -55,6 +55,15 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* ARAM Mayhem */}
+      <section className="mx-auto max-w-6xl px-4 pb-14">
+        <Link href="/mayhem" className="block rounded-2xl border border-fuchsia-400/30 bg-gradient-to-r from-fuchsia-500/15 to-cyan-500/10 p-6 transition hover:border-fuchsia-400/60">
+          <p className="text-sm font-semibold uppercase tracking-[0.25em] text-fuchsia-300">ARAM Mayhem</p>
+          <h2 className="mt-1 text-2xl font-bold text-white">Chọn lõi nào cho tướng của bạn?</h2>
+          <p className="mt-1 text-slate-400">235 lõi xếp hạng S–D, gợi ý theo từng tướng, tier tướng Mayhem patch 26.24 →</p>
+        </Link>
+      </section>
+
       {/* Tướng nổi bật */}
       <section className="mx-auto max-w-6xl px-4 pb-14">
         <div className="mb-5 flex items-end justify-between">

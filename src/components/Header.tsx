@@ -22,6 +22,9 @@ export default function Header() {
           <Link href="/summoner" className="rounded-md px-2 py-2 hover:bg-white/10 hover:text-white sm:px-3">
             Tra cứu
           </Link>
+          <Link href="/mayhem" className="rounded-md px-2 py-2 hover:bg-white/10 hover:text-white sm:px-3">
+            ARAM Mayhem
+          </Link>
           <Link href="/leaderboard" className="rounded-md px-2 py-2 hover:bg-white/10 hover:text-white sm:px-3">
             Xếp hạng
           </Link>
