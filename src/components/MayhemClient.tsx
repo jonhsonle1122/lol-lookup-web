@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import Image from "next/image";
 import { AUGMENTS, CHAMPION_COMBOS, MAYHEM_CHAMPIONS, MAYHEM_META, ROLE_AUGMENTS, type Augment } from "@/lib/mayhem-data";
+import { AUGMENT_VI } from "@/lib/mayhem-vi";
 
 export interface MayhemChampProp { id: string; name: string; tags: string[]; icon: string }
 const RARITY_VI: Record<string, string> = { Silver: "Bạc", Gold: "Vàng", Prismatic: "Lăng kính" };
@@ -27,8 +28,12 @@ function AugmentRow({ aug, reason, rank }: { aug: Augment; reason?: string; rank
       {rank !== undefined && <span className="w-6 text-center text-sm font-bold text-slate-500">{rank}</span>}
       <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-black ${TIER_STYLE[aug.tier]}`}>{aug.tier}</span>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-semibold text-white">{aug.name}</p>
-        {reason && <p className="text-xs text-slate-400">{reason}</p>}
+        <p className="font-semibold text-white">
+          {AUGMENT_VI[aug.name]?.vi ?? aug.name}{" "}
+          <span className="text-xs font-normal text-slate-500">({aug.name})</span>
+        </p>
+        {AUGMENT_VI[aug.name]?.desc && <p className="text-xs text-slate-300">{AUGMENT_VI[aug.name].desc}</p>}
+        {reason && <p className="text-xs text-slate-500">{reason}</p>}
       </div>
       <span className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold sm:inline ${RARITY_STYLE[aug.rarity]}`}>{RARITY_VI[aug.rarity]}</span>
       <div className="shrink-0 text-right text-xs">
@@ -60,7 +65,10 @@ export default function MayhemClient({ champions }: { champions: MayhemChampProp
   }, [selected]);
 
   const globalAugments = useMemo(() => AUGMENTS.filter((a) =>
-    (rarity === "All" || a.rarity === rarity) && norm(a.name).includes(norm(augQuery))), [rarity, augQuery]);
+    (rarity === "All" || a.rarity === rarity) &&
+    (norm(a.name).includes(norm(augQuery)) ||
+      norm(AUGMENT_VI[a.name]?.vi ?? "").includes(norm(augQuery)) ||
+      norm(AUGMENT_VI[a.name]?.desc ?? "").includes(norm(augQuery)))), [rarity, augQuery]);
   const champTier = useMemo(() => {
     const map = new Map(champions.map((c) => [norm(c.name), c]));
     const mapId = new Map(champions.map((c) => [norm(c.id), c]));
@@ -75,6 +83,7 @@ export default function MayhemClient({ champions }: { champions: MayhemChampProp
         {AUGMENTS.length} lõi xếp hạng S–D theo tỉ lệ thắng toàn cục (nguồn {MAYHEM_META.augmentSource}, patch {MAYHEM_META.patch}).
         Gợi ý theo tướng dựa trên vai trò + combo đặc thù, mang tính tham khảo — lõi hợp tướng này chưa chắc hợp tướng khác.
         Tier tướng nguồn {MAYHEM_META.championSource}, cập nhật {MAYHEM_META.updated}.
+        Tên lõi hiện tiếng Việt cho dễ hiểu, tên tiếng Anh gốc để nhỏ trong ngoặc để đối chiếu khi chọn lõi trong game.
       </p>
 
       {/* Chọn tướng */}
@@ -117,7 +126,7 @@ export default function MayhemClient({ champions }: { champions: MayhemChampProp
               {r === "All" ? "Tất cả" : RARITY_VI[r]}
             </button>
           ))}
-          <input value={augQuery} onChange={(e) => setAugQuery(e.target.value)} placeholder="Tìm lõi…"
+          <input value={augQuery} onChange={(e) => setAugQuery(e.target.value)} placeholder="Tìm lõi tiếng Việt hoặc tiếng Anh… (vd: trái tim thép, ong, Steel)"
             className="min-w-48 flex-1 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-fuchsia-400 focus:outline-none" />
         </div>
         {(["S", "A", "B", "C", "D"] as const).map((tier) => {
